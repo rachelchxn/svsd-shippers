@@ -16,7 +16,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "svsd-shippers",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "This app needs access to your microphone to record voice notes.",
+        "NSSpeechRecognitionUsageDescription": "This app needs access to speech recognition to transcribe your voice notes."
       }
     },
     "android": {
@@ -25,7 +27,10 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.rachel_chxn.svsdshippers"
+      "package": "com.rachel_chxn.svsdshippers",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

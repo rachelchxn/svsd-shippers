@@ -1,118 +1,193 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TouchableOpacity,
-  SafeAreaView,
+  FlatList,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-
-const STORAGE_KEY = "@presentations";
+import { startRecording, stopRecording, transcribeAudio } from "../utils/audioService";
+import { getAllNotes, deleteNote, saveNote } from "../utils/storageService";
 
 export default function HomeScreen({ navigation }) {
-  const [presentations, setPresentations] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [recording, setRecording] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      loadPresentations();
-    }, [])
-  );
-
-  const loadPresentations = async () => {
-    try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
-      if (data) {
-        setPresentations(JSON.parse(data));
-      } else {
-        // Initialize with sample presentations
-        const samplePresentations = [
-          {
-            id: "1",
-            title: "Quarterly Business Review",
-            lastModified: new Date().toISOString(),
-            script: "Welcome to our quarterly business review...",
-          },
-          {
-            id: "2",
-            title: "Product Launch Presentation",
-            lastModified: new Date().toISOString(),
-            script: "Today we're excited to introduce our latest product...",
-          },
-        ];
-        await AsyncStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify(samplePresentations)
-        );
-        setPresentations(samplePresentations);
+  useEffect(() => {
+    loadNotes();
+    // Cleanup recording on unmount
+    return () => {
+      if (recording) {
+        recording.stopAndUnloadAsync();
       }
+    };
+  }, []);
+
+  const loadNotes = async () => {
+    try {
+      const allNotes = await getAllNotes();
+      setNotes(allNotes);
     } catch (error) {
-      console.error("Error loading presentations:", error);
+      Alert.alert("Error", "Failed to load notes");
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const handleStartRecording = async () => {
+    try {
+      const rec = await startRecording(setRecording);
+      setIsRecording(true);
+    } catch (error) {
+      Alert.alert("Error", "Failed to start recording: " + error.message);
+    }
+  };
+
+  const handleStopRecording = async () => {
+    if (!recording) return;
+
+    try {
+      setIsRecording(false);
+      setIsTranscribing(true);
+      
+      const uri = await stopRecording(recording);
+      setRecording(null);
+
+      if (!uri) {
+        Alert.alert("Error", "Failed to get recording URI");
+        setIsTranscribing(false);
+        return;
+      }
+
+      // Transcribe the audio
+      const transcription = await transcribeAudio(uri);
+
+      // Save the note
+      await saveNote({
+        transcription,
+        audioUri: uri,
+        title: transcription.substring(0, 50) + (transcription.length > 50 ? "..." : ""),
+      });
+
+      // Reload notes
+      await loadNotes();
+      setIsTranscribing(false);
+      
+      Alert.alert("Success", "Note saved successfully!");
+    } catch (error) {
+      setIsTranscribing(false);
+      Alert.alert("Error", "Failed to save note: " + error.message);
+    }
+  };
+
+  const handleDeleteNote = (noteId) => {
+    Alert.alert(
+      "Delete Note",
+      "Are you sure you want to delete this note?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteNote(noteId);
+              await loadNotes();
+            } catch (error) {
+              Alert.alert("Error", "Failed to delete note");
+            }
+          },
+        },
+      ]
+    );
   };
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    
+    return date.toLocaleDateString();
   };
 
-  const renderPresentationItem = ({ item }) => (
+  const renderNoteItem = ({ item }) => (
     <TouchableOpacity
-      style={styles.presentationCard}
-      onPress={() =>
-        navigation.navigate("PresentationDetail", { presentation: item })
-      }
+      style={styles.noteItem}
+      onPress={() => navigation.navigate("NoteDetail", { noteId: item.id })}
+      onLongPress={() => handleDeleteNote(item.id)}
     >
-      <Text style={styles.presentationTitle}>{item.title}</Text>
-      <Text style={styles.presentationDate}>
-        Last modified: {formatDate(item.lastModified)}
+      <Text style={styles.noteTitle} numberOfLines={1}>
+        {item.title}
       </Text>
+      <Text style={styles.notePreview} numberOfLines={2}>
+        {item.transcription}
+      </Text>
+      <Text style={styles.noteDate}>{formatDate(item.createdAt)}</Text>
     </TouchableOpacity>
   );
 
-  const handleNewPresentation = () => {
-    const newPresentation = {
-      id: Date.now().toString(),
-      title: "New Presentation",
-      lastModified: new Date().toISOString(),
-      script: "",
-    };
-    navigation.navigate("PresentationDetail", {
-      presentation: newPresentation,
-      isNew: true,
-    });
-  };
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centerContent]}>
+        <ActivityIndicator size="large" color="#007AFF" />
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       <FlatList
-        data={presentations}
-        renderItem={renderPresentationItem}
+        data={notes}
+        renderItem={renderNoteItem}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContainer}
+        contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>No presentations yet</Text>
+            <Text style={styles.emptyText}>No notes yet</Text>
             <Text style={styles.emptySubtext}>
-              Tap the + button to create one
+              Tap the record button to create your first voice note
             </Text>
           </View>
         }
       />
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={handleNewPresentation}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.fabIcon}>+</Text>
-      </TouchableOpacity>
-    </SafeAreaView>
+
+      <View style={styles.recordButtonContainer}>
+        {isRecording ? (
+          <TouchableOpacity
+            style={[styles.recordButton, styles.stopButton]}
+            onPress={handleStopRecording}
+            disabled={isTranscribing}
+          >
+            {isTranscribing ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.recordButtonText}>Stop & Save</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.recordButton, styles.startButton]}
+            onPress={handleStartRecording}
+            disabled={isTranscribing}
+          >
+            <Text style={styles.recordButtonText}>🎤 Record</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -121,71 +196,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#f5f5f5",
   },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 20,
-    backgroundColor: "#fff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: "#333",
-  },
-  fab: {
-    position: "absolute",
-    right: 20,
-    bottom: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "#007AFF",
+  centerContent: {
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
-    elevation: 8,
   },
-  fabIcon: {
-    color: "#fff",
-    fontSize: 32,
-    fontWeight: "300",
-    lineHeight: 32,
-  },
-  listContainer: {
+  listContent: {
     padding: 16,
+    paddingBottom: 100,
   },
-  presentationCard: {
+  noteItem: {
     backgroundColor: "#fff",
-    padding: 20,
+    padding: 16,
     marginBottom: 12,
     borderRadius: 12,
     shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
   },
-  presentationTitle: {
-    fontSize: 20,
+  noteTitle: {
+    fontSize: 18,
     fontWeight: "600",
     color: "#333",
     marginBottom: 8,
   },
-  presentationDate: {
+  notePreview: {
     fontSize: 14,
     color: "#666",
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  noteDate: {
+    fontSize: 12,
+    color: "#999",
   },
   emptyContainer: {
     flex: 1,
@@ -194,12 +238,45 @@ const styles = StyleSheet.create({
     paddingTop: 100,
   },
   emptyText: {
-    fontSize: 18,
-    color: "#999",
+    fontSize: 20,
+    fontWeight: "600",
+    color: "#666",
     marginBottom: 8,
   },
   emptySubtext: {
     fontSize: 14,
-    color: "#bbb",
+    color: "#999",
+    textAlign: "center",
+    paddingHorizontal: 40,
+  },
+  recordButtonContainer: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 20,
+    backgroundColor: "#f5f5f5",
+    borderTopWidth: 1,
+    borderTopColor: "#e0e0e0",
+  },
+  recordButton: {
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 56,
+  },
+  startButton: {
+    backgroundColor: "#007AFF",
+  },
+  stopButton: {
+    backgroundColor: "#FF3B30",
+  },
+  recordButtonText: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "600",
   },
 });
+
