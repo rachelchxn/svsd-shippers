@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { Document } from '@/types/document';
 import { getDocument, saveDocument } from '@/lib/storage';
 import Editor from '@/components/Editor';
-import { ArrowLeft, Clock, X } from '@untitledui/icons';
+import { ArrowLeft, X } from '@untitledui/icons';
 import { Button } from '@/components/ui/button';
 
 export default function DocumentPage() {
@@ -17,25 +17,31 @@ export default function DocumentPage() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [outline, setOutline] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const initializedRef = useRef<string>('');
 
   useEffect(() => {
-    const doc = getDocument(id);
-    if (!doc) {
-      router.push('/');
-      return;
+    // Load document on mount or when id changes
+    // Using queueMicrotask to avoid cascading render warning
+    if (initializedRef.current !== id) {
+      initializedRef.current = id;
+      queueMicrotask(() => {
+        const doc = getDocument(id);
+        if (!doc) {
+          router.push('/');
+          return;
+        }
+        setDocument(doc);
+        setTitle(doc.title);
+        setContent(doc.content);
+        setOutline(doc.outline || '');
+      });
     }
-    setDocument(doc);
-    setTitle(doc.title);
-    setContent(doc.content);
-    setOutline(doc.outline || '');
   }, [id, router]);
 
   useEffect(() => {
     if (!document) return;
 
     const saveTimeout = setTimeout(() => {
-      setIsSaving(true);
       const updatedDoc: Document = {
         ...document,
         title,
@@ -45,8 +51,6 @@ export default function DocumentPage() {
       };
       saveDocument(updatedDoc);
       setDocument(updatedDoc);
-      
-      setTimeout(() => setIsSaving(false), 500);
     }, 1000);
 
     return () => clearTimeout(saveTimeout);
