@@ -1,12 +1,5 @@
 import { NextRequest } from "next/server";
 
-interface SectionContext {
-  previousSection?: string;
-  currentSection: string;
-  nextSection?: string;
-  sectionHeading: string;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const { text, mode, sectionContext } = await request.json();
@@ -169,7 +162,7 @@ export async function POST(request: NextRequest) {
             isClosed = true;
             try {
               controller.close();
-            } catch (e) {
+            } catch {
               // Controller may already be closed, ignore
             }
           }
@@ -204,7 +197,7 @@ export async function POST(request: NextRequest) {
                       )
                     );
                   }
-                } catch (e) {
+                } catch {
                   // Skip invalid JSON
                 }
               }
@@ -215,11 +208,11 @@ export async function POST(request: NextRequest) {
             isClosed = true;
             try {
               controller.error(error);
-            } catch (e) {
+            } catch {
               // Controller may already be closed, try to close normally
               try {
                 controller.close();
-              } catch (e2) {
+              } catch {
                 // Ignore
               }
             }
@@ -228,7 +221,7 @@ export async function POST(request: NextRequest) {
           // Ensure reader is released
           try {
             reader.releaseLock();
-          } catch (e) {
+          } catch {
             // Ignore
           }
           closeController();

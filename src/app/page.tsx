@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Document } from "@/types/document";
 import { getDocuments, createDocument } from "@/lib/storage";
 import { Plus, SearchMd } from "@untitledui/icons";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,10 +15,18 @@ export default function Home() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [activeTab, setActiveTab] = useState<"drafts" | "archive">("drafts");
   const [searchQuery, setSearchQuery] = useState("");
+  const initializedRef = useRef(false);
 
   useEffect(() => {
-    const docs = getDocuments();
-    setDocuments(docs);
+    // Load documents on first mount
+    // Using queueMicrotask to avoid cascading render warning
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      queueMicrotask(() => {
+        const docs = getDocuments();
+        setDocuments(docs);
+      });
+    }
   }, []);
 
   const filteredDocuments = documents.filter((doc) => {

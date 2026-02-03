@@ -7,8 +7,6 @@ import {
   Underline01,
   List,
   Link01,
-  Clock,
-  ArrowLeft as ArrowLeftIcon,
   Feather,
   ArrowNarrowLeft,
   ArrowNarrowRight,
@@ -29,13 +27,6 @@ interface EditorProps {
   outline?: string;
   onOutlineChange?: (outline: string) => void;
   title?: string;
-}
-
-interface OutlineItem {
-  level: number;
-  text: string;
-  preview: string;
-  bullets?: string[];
 }
 
 interface DocumentSection {
@@ -59,13 +50,10 @@ export default function Editor({
   onChange,
   outline: savedOutline,
   onOutlineChange,
-  title,
 }: EditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const outlineEditorRef = useRef<HTMLDivElement>(null);
-  const [isFocused, setIsFocused] = useState(false);
   const [mode, setMode] = useState<"writing" | "outline">("writing");
-  const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [outlineContent, setOutlineContent] = useState<string>(
     savedOutline || ""
   );
@@ -411,7 +399,7 @@ export default function Editor({
                   fullContent += content;
                   onChunk(fullContent);
                 }
-              } catch (e) {
+              } catch {
                 // Skip invalid JSON
               }
             }
@@ -872,60 +860,6 @@ export default function Editor({
     };
   }, []);
 
-  // Extract outline from content (headings and their text)
-  useEffect(() => {
-    if (!content) {
-      setOutline([]);
-      return;
-    }
-
-    const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = content;
-    const headings = tempDiv.querySelectorAll("h1, h2, h3, h4, h5, h6");
-
-    const outlineItems: OutlineItem[] = Array.from(headings).map(
-      (heading, index) => {
-        const level = parseInt(heading.tagName.charAt(1));
-        const text = heading.textContent || "";
-
-        // Get content between this heading and the next heading
-        let nextHeading = headings[index + 1];
-        let currentElement: Element | null = heading.nextElementSibling;
-        let preview = "";
-        let bulletPoints: string[] = [];
-
-        // Collect all content until next heading
-        while (currentElement && currentElement !== nextHeading) {
-          if (currentElement.tagName === "P") {
-            const text = currentElement.textContent || "";
-            if (!preview) {
-              preview = text;
-            }
-          } else if (
-            currentElement.tagName === "UL" ||
-            currentElement.tagName === "OL"
-          ) {
-            // Extract bullet points
-            const items = currentElement.querySelectorAll("li");
-            bulletPoints = Array.from(items)
-              .map((li) => li.textContent || "")
-              .slice(0, 3);
-          }
-          currentElement = currentElement.nextElementSibling;
-        }
-
-        return {
-          level,
-          text,
-          preview:
-            preview.substring(0, 200) + (preview.length > 200 ? "..." : ""),
-          bullets: bulletPoints,
-        };
-      }
-    );
-
-    setOutline(outlineItems);
-  }, [content]);
 
   const handleInput = () => {
     if (editorRef.current) {
@@ -976,10 +910,6 @@ export default function Editor({
     document.execCommand(command, false, value || undefined);
     editorRef.current?.focus();
     handleInput();
-  };
-
-  const isCommandActive = (command: string): boolean => {
-    return document.queryCommandState(command);
   };
 
   const canUndo = (): boolean => {
@@ -1166,8 +1096,8 @@ export default function Editor({
             ref={editorRef}
             contentEditable
             onInput={handleInput}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
+            onFocus={() => {}}
+            onBlur={() => {}}
             className="min-h-full pb-[96px] pl-[80px] pr-[96px] pt-[80px] focus:outline-none"
             style={{
               fontFamily: "var(--font-sans)",
@@ -1196,7 +1126,7 @@ export default function Editor({
                   const node = range.startContainer;
 
                   // Check if we're in a list
-                  let listElement =
+                  const listElement =
                     node.nodeType === Node.ELEMENT_NODE
                       ? (node as Element).closest("ul, ol")
                       : node.parentElement?.closest("ul, ol") || null;
@@ -1234,8 +1164,8 @@ export default function Editor({
             content={outlineContent}
             onChange={handleOutlineInput}
             isSyncing={isSyncing}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
+            onFocus={() => {}}
+            onBlur={() => {}}
             key={`outline-${mode}-${savedOutline ? "saved" : "new"}`}
           />
 
@@ -1248,8 +1178,8 @@ export default function Editor({
               ref={editorRef}
               contentEditable
               onInput={handleInput}
-              onFocus={() => setIsFocused(true)}
-              onBlur={() => setIsFocused(false)}
+              onFocus={() => {}}
+              onBlur={() => {}}
               className="min-h-full focus:outline-none"
               style={{
                 fontFamily: "var(--font-sans)",
@@ -1278,7 +1208,7 @@ export default function Editor({
                     const node = range.startContainer;
 
                     // Check if we're in a list
-                    let listElement =
+                    const listElement =
                       node.nodeType === Node.ELEMENT_NODE
                         ? (node as Element).closest("ul, ol")
                         : node.parentElement?.closest("ul, ol") || null;
